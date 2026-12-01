@@ -311,7 +311,10 @@ function setLang(l){
    ─ 실제 확인된 값: 네이버 예약(업체 842506 / 상품 4858363)
      2026-11-21 조회. 날짜별 1박 요금 + 판매상태.
    ═══════════════════════════════════════════════════════════ */
-const TODAY = '2026-11-21';
+const TODAY = (() => {
+  const kst = new Date(Date.now() + 9 * 3600 * 1000);
+  return kst.toISOString().slice(0, 10);
+})();
 const BASE_CURRENCY = 'KRW';
 const EXTRA_PERSON_FEE = 30000;   // 기준 8인 초과 1인·1박
 const KIDSROOM_FEE = 30000;
@@ -479,7 +482,7 @@ const LS = {
   set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} }
 };
 let ST = {
-  y:2026, m:10,          // 달력 표시 (2026-11)
+  y: Number(TODAY.slice(0, 4)), m: Number(TODAY.slice(5, 7)) - 1, // 현재 월(KST) 기준 달력 표시
   in:null, out:null,
   adults:8, children:0, infants:0,
   kidsroom:false, coupon:true,
