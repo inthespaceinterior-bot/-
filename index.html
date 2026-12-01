@@ -28,12 +28,12 @@
     </nav>
     <button class="btn gold head-cta" onclick="barBooking()">예약하기</button>
     <button class="btn light" onclick="openMine()">내 예약</button>
-    <button class="btn light" onclick="openHost()">관리자</button>
     <div class="lang-sw" role="group" aria-label="Language">
       <button data-lang="ko" onclick="setLang('ko')">한국어</button>
       <button data-lang="en" onclick="setLang('en')">English</button>
       <button data-lang="zh" onclick="setLang('zh')">繁體中文</button>
     </div>
+    <button class="btn light admin-top-btn" onclick="openHost()">관리자</button>
   </div>
 </header>
 
@@ -45,7 +45,6 @@
     <a href="#about">소개</a>
     <a href="#reviews">후기</a>
     <a href="#location">위치</a>
-    <a href="#admin" onclick="openHost();return false;">관리자</a>
   </div>
 </nav>
 

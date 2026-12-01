@@ -454,9 +454,9 @@ footer a:hover{color:#fff}
   .mnav{top:56px}
   .mnav .wrap{padding:0 14px;height:44px}
   .mnav a{font-size:12.5px;padding:5px 11px}
-  .site-head .btn.light{display:none}
-  .site-head .wrap{height:56px;gap:8px;overflow:visible}
-  .brand b{font-size:15px}
+  .site-head .btn.light:not(.admin-top-btn){display:none}
+  .site-head .wrap{height:56px;gap:6px;overflow:visible}
+  .brand b{font-size:13.5px}
   .brand span{display:none}
   .hero-inner{min-height:0;padding-top:200px;padding-bottom:30px}
   .hero-media::after{background:linear-gradient(180deg,rgba(8,18,28,.08) 0%,rgba(8,18,28,.04) 34%,rgba(8,18,28,.52) 62%,rgba(8,18,28,.94) 100%)}
@@ -498,7 +498,8 @@ footer a:hover{color:#fff}
   table.rate td b{font-size:13px}
   table.rate thead th{font-size:9px;letter-spacing:.08em}
   .lang-sw{margin-left:auto}
-  .lang-sw button{padding:5px 8px;font-size:10.5px}
+  .lang-sw button{padding:5px 7px;font-size:10.5px}
+  .site-head .btn.admin-top-btn{padding:5px 9px;font-size:10.5px;border-radius:100px;margin-left:2px;flex-shrink:0}
   .bookbar .bb-inner{padding:8px 16px calc(8px + env(safe-area-inset-bottom));gap:12px}
   .bb-price b{font-size:18px}
   .bb-sub{font-size:11px}
