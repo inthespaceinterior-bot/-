@@ -55,6 +55,10 @@ def fetch(start: datetime.date, end: datetime.date):
 
 
 def state_of(s):
+    if not s.get('hasBusinessDays'):
+        # 네이버 예약 오픈 기간 밖(아직 네이버에 열리지 않은 미래 날짜) -> 홈페이지 규칙 요금으로 예약 가능 처리
+        # (이후 fetch_airbnb_blocked에서 에어비앤비 예약/차단 날짜는 sold로 덮어씀)
+        return 'open'
     if not s.get('isBusinessDay'):
         return 'sold'
     if not s.get('isSaleDay'):
@@ -236,7 +240,7 @@ def patch_app_js(sync, path):
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
-    ap.add_argument("--days", type=int, default=105)
+    ap.add_argument("--days", type=int, default=180)
     ap.add_argument('--out', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'naver-sync.json'))
     ap.add_argument('--print', action='store_true')
     ap.add_argument('--verbose', action='store_true')
