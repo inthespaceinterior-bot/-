@@ -654,8 +654,10 @@ function stateOf(ds){
   if (ds < TODAY) return 'past';
   if (isReserved(ds)) return 'reserved';
   const blk = ST.blocks[ds];
-  if (blk && !blk.forceOpen) return 'blocked';
-  if (blk && blk.forceOpen) return 'open';
+  if (blk) {
+    if (blk.mode === 'closed' || (!blk.mode && !blk.forceOpen && !blk.priceOnly)) return 'blocked';
+    if (blk.mode === 'open' || blk.forceOpen) return 'open';
+  }
   const b = baseOf(ds);
   if (!b) return ruleState(ds);
   return b[1];
@@ -664,6 +666,8 @@ function isReserved(ds){
   return ST.reservations.some(r => r.status!=='cancel' && ds >= r.checkIn && ds < r.checkOut);
 }
 function priceOf(ds){
+  const blk = ST.blocks[ds];
+  if (blk && typeof blk.price === 'number' && blk.price > 0) return blk.price;
   const b = baseOf(ds);
   return b && b[0] ? b[0] : rulePrice(ds);
 }
@@ -1558,19 +1562,132 @@ function normICalDate(v){
    HOST PANEL
    ═══════════════════════════════════════════════════════════ */
 let hostCurrent='cal';
-function openHost(){ hostTab('cal', document.querySelector('.tabs button')); openModal('hostModal'); }
+const ADMIN_ID = 'thegwang';
+const ADMIN_PW = '6284';
+let adminAuthed = (function(){ try{ return sessionStorage.getItem('tg_admin_ok')==='1'; }catch(e){ return false; } })();
+let selectedAdminDate = TODAY;
+
+function adminLoginSubmit(ev){
+  if(ev) ev.preventDefault();
+  const idv = (document.getElementById('admId')?.value||'').trim();
+  const pwv = (document.getElementById('admPw')?.value||'').trim();
+  if(idv === ADMIN_ID && pwv === ADMIN_PW){
+    adminAuthed = true;
+    try{ sessionStorage.setItem('tg_admin_ok', '1'); }catch(e){}
+    toast('관리자 로그인 완료');
+    hostTab(hostCurrent);
+  } else {
+    toast('아이디 또는 비밀번호가 맞지 않습니다');
+  }
+}
+function adminLogout(){
+  adminAuthed = false;
+  try{ sessionStorage.removeItem('tg_admin_ok'); }catch(e){}
+  hostTab('cal');
+}
+function renderAdminGate(){
+  return '<form onsubmit="adminLoginSubmit(event)" style="max-width:340px;margin:20px auto;padding:22px;border:1px solid var(--line);background:#FAF8F4">'
+    + '<h4 style="font-size:16px;margin-bottom:6px;font-family:var(--serif)">더광안 관리자 로그인</h4>'
+    + '<p style="font-size:12px;color:var(--muted);margin-bottom:14px">날짜 열기·닫기와 요금 조정은 관리자 로그인 후 이용할 수 있습니다.</p>'
+    + '<div class="field"><label>아이디</label><input id="admId" autocomplete="username" placeholder="아이디 입력" style="width:100%"></div>'
+    + '<div class="field"><label>비밀번호</label><input id="admPw" type="password" autocomplete="current-password" placeholder="비밀번호 입력" style="width:100%"></div>'
+    + '<button type="submit" class="btn gold" style="width:100%;margin-top:8px">관리자 로그인</button>'
+    + '</form>';
+}
+function openHost(){
+  hostTab('cal', document.querySelector('.tabs button'));
+  openModal('hostModal');
+}
 function hostTab(t, btn){
   hostCurrent=t;
   document.querySelectorAll('.tabs button').forEach(b=>b.classList.remove('on'));
   if(btn) btn.classList.add('on'); else document.querySelectorAll('.tabs button').forEach((b,i)=>{ if(['cal','ical','res','cfg','guide'][i]===t) b.classList.add('on'); });
   const body=document.getElementById('hostBody');
+  if(!adminAuthed){
+    body.innerHTML = renderAdminGate();
+    return;
+  }
   if(t==='cal') body.innerHTML = hostCal();
   if(t==='ical') body.innerHTML = hostIcal();
   if(t==='res') body.innerHTML = hostRes();
   if(t==='cfg') body.innerHTML = hostCfg();
   if(t==='guide') body.innerHTML = hostGuide();
-  body.insertAdjacentHTML('afterbegin', hostAuthStrip());
+  body.insertAdjacentHTML('afterbegin',
+    '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:11.5px;color:var(--muted)">'
+    + '<span>관리자: <b>'+ADMIN_ID+'</b> 접속 중</span>'
+    + '<button class="ghost-mini" onclick="adminLogout()">관리자 잠금</button></div>'
+    + hostAuthStrip()
+  );
   if(LANG!=='ko') body.insertAdjacentHTML('afterbegin','<div class="demo-note">Host tools are kept in Korean for the owner. Guest-facing pages switch with the language menu.</div>');
+}
+function adminPickDate(ds){
+  selectedAdminDate = ds;
+  hostTab('cal');
+}
+function adminApplyDate(mode){
+  const ds = selectedAdminDate || document.getElementById('admDateInput')?.value;
+  if(!ds){ toast('날짜를 선택해 주세요'); return; }
+  const priceRaw = (document.getElementById('admPriceInput')?.value||'').replace(/[^0-9]/g,'');
+  const priceNum = priceRaw ? Number(priceRaw) : null;
+  if(mode === 'reset'){
+    delete ST.blocks[ds];
+    saveAll(); renderCals(); renderQuote(); hostTab('cal');
+    if(CLOUD.on && CLOUD.host) cloudSetBlock(ds, null).catch(e=>toast(cloudErrMsg(e)));
+    toast(ds+' 자동 동기화 상태로 복구했습니다');
+    return;
+  }
+  const prev = ST.blocks[ds] || {};
+  const next = { src: 'host', updatedAt: new Date().toISOString() };
+  if(mode === 'open'){
+    next.mode = 'open'; next.forceOpen = true; next.note = '관리자 오픈';
+  } else if(mode === 'closed'){
+    next.mode = 'closed'; next.forceOpen = false; next.note = '관리자 마감';
+  } else if(mode === 'price'){
+    if(prev.mode) next.mode = prev.mode;
+    if(prev.forceOpen) next.forceOpen = true;
+    if(!prev.mode && !prev.forceOpen) next.priceOnly = true;
+    next.note = '관리자 요금 조정';
+  }
+  if(priceNum && priceNum > 0){
+    next.price = priceNum;
+  } else if(mode !== 'price' && prev.price){
+    next.price = prev.price;
+  }
+  ST.blocks[ds] = next;
+  saveAll(); renderCals(); renderQuote(); hostTab('cal');
+  if(CLOUD.on && CLOUD.host){
+    cloudSetBlock(ds, next).then(()=>toast(ds+' 저장 및 서버 반영 완료')).catch(e=>toast(cloudErrMsg(e)));
+  } else {
+    toast(ds+' 이 기기에 저장됨 (전 기기 반영은 상단 구글 로그인 1회 필요)');
+  }
+}
+function adminApplyRange(){
+  const s = document.getElementById('admRangeStart')?.value;
+  const e = document.getElementById('admRangeEnd')?.value;
+  const st = document.getElementById('admRangeMode')?.value;
+  const pRaw = (document.getElementById('admRangePrice')?.value||'').replace(/[^0-9]/g,'');
+  const pNum = pRaw ? Number(pRaw) : null;
+  if(!s || !e || s > e){ toast('시작일과 종료일을 정확히 선택해 주세요'); return; }
+  let cur = s, cnt = 0;
+  while(cur <= e && cnt < 90){
+    if(st === 'reset'){
+      delete ST.blocks[cur];
+      if(CLOUD.on && CLOUD.host) cloudSetBlock(cur, null).catch(()=>{});
+    } else {
+      const prev = ST.blocks[cur] || {};
+      const next = { src: 'host', updatedAt: new Date().toISOString() };
+      if(st === 'open'){ next.mode='open'; next.forceOpen=true; next.note='관리자 일괄 오픈'; }
+      else if(st === 'closed'){ next.mode='closed'; next.forceOpen=false; next.note='관리자 일괄 마감'; }
+      else { if(prev.mode) next.mode=prev.mode; if(prev.forceOpen) next.forceOpen=true; if(!prev.mode&&!prev.forceOpen) next.priceOnly=true; next.note='관리자 일괄 요금'; }
+      if(pNum && pNum > 0) next.price = pNum;
+      else if(prev.price) next.price = prev.price;
+      ST.blocks[cur] = next;
+      if(CLOUD.on && CLOUD.host) cloudSetBlock(cur, next).catch(()=>{});
+    }
+    cur = addDays(cur, 1); cnt++;
+  }
+  saveAll(); renderCals(); renderQuote(); hostTab('cal');
+  toast(cnt+'일 일괄 적용했습니다' + (CLOUD.on && CLOUD.host ? ' (서버 반영)' : ' (이 기기 반영)'));
 }
 function hostCal(){
   const selfN = ST.reservations.filter(r=>r.status!=='cancel').length;
@@ -1582,28 +1699,55 @@ function hostCal(){
   for(let d=1;d<=last;d++){
     const dsr=y+'-'+pad(m+1)+'-'+pad(d);
     const b=baseOf(dsr), blk=ST.blocks[dsr], rv=isReserved(dsr);
+    const curState = stateOf(dsr);
+    const curPrice = priceOf(dsr);
+    const man = curPrice ? Math.round(curPrice/10000)+'만' : '';
     let cls='c'; let tag='';
     if(rv){ cls+=' self'; tag='자체'; }
-    else if(blk){ cls+= blk.src==='airbnb'?' air':' off'; tag=blk.src==='airbnb'?'Airbnb':'차단'; }
+    else if(curState==='blocked'){ cls+= (blk&&blk.src==='airbnb')?' air':' off'; tag=(blk&&blk.src==='airbnb')?'Airbnb':'닫힘'; }
+    else if(curState==='open'){ cls+=' naver'; tag=(blk&&blk.mode==='open')?'열림':man; }
     else if(b && b[1]==='sold'){ cls+=' off'; tag='마감'; }
-    else if(b && b[1]==='open'){ cls+=' naver'; tag='네이버'; }
     else { cls+=' off'; tag='미오픈'; }
     if(dsr===TODAY) cls+=' imp';
-    cells+='<div class="'+cls+'" title="'+dsr+'"><b>'+d+'</b><span class="tag">'+tag+'</span></div>';
+    const selStyle = (dsr===selectedAdminDate) ? 'outline:2px solid #B68A3E;outline-offset:-2px;' : '';
+    const subTag = (blk && blk.price) ? ('★'+man) : tag;
+    cells+='<div class="'+cls+'" style="cursor:pointer;'+selStyle+'" onclick="adminPickDate(\''+dsr+'\')" title="'+dsr+' · '+won(curPrice)+'"><b>'+d+'</b><span class="tag">'+subTag+'</span></div>';
   }
+  const selDs = selectedAdminDate || TODAY;
+  const selPrice = priceOf(selDs);
+  const selState = stateLabel(stateOf(selDs));
   return '<div class="chan">'
-    + '<div><b><span class="dot" style="background:#2B4B6F"></span>자체 예약</b><span>'+selfN+'건 · 이 브라우저</span></div>'
-    + '<div><b><span class="dot" style="background:#C0453F"></span>에어비앤비</b><span>iCal 가져오기 '+airN+'일</span></div>'
-    + '<div><b><span class="dot" style="background:#2E7D57"></span>네이버 예약</b><span>참조 데이터 '+navN+'일</span></div></div>'
+    + '<div><b><span class="dot" style="background:#2B4B6F"></span>자체 예약</b><span>'+selfN+'건</span></div>'
+    + '<div><b><span class="dot" style="background:#C0453F"></span>에어비앤비</b><span>차단 '+airN+'일</span></div>'
+    + '<div><b><span class="dot" style="background:#2E7D57"></span>예약 오픈</b><span>네이버 '+navN+'일</span></div></div>'
     + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">'
-    + '<b style="font-family:var(--serif);font-size:16px">'+y+'년 '+(m+1)+'월 통합 캘린더</b>'
+    + '<b style="font-family:var(--serif);font-size:16px">'+y+'년 '+(m+1)+'월 날짜·요금 관리 (날짜 클릭)</b>'
     + '<div style="display:flex;gap:6px"><button class="ghost-mini" onclick="shiftMonth(-1);hostTab(\'cal\')">‹</button><button class="ghost-mini" onclick="shiftMonth(1);hostTab(\'cal\')">›</button></div></div>'
     + '<div class="hcal">'
     + DOW.map(x=>'<div class="c" style="background:none;border:0;text-align:center;color:var(--muted);font-size:10px">'+x+'</div>').join('')
     + cells
     + '</div>'
-    + '<div style="font-size:11.5px;color:var(--muted);margin:8px 0 14px">네이버(초록)=판매중 · 자체(파랑)=이 앱 예약 · 에어비앤비(빨강)=iCal 차단 · 회색=마감/미오픈</div>'
-    + '<p style="font-size:12.5px;color:#46525E">정적 웹앱이므로 다른 채널의 달력을 원격으로 바꿀 수는 없습니다. 에어비앤비에서 내려받은 .ics를 가져오면 차단 날짜가 이 달력에 표시되고, 이 앱의 예약은 .ics로 내보내 에어비앤비·구글 캘린더에 반영할 수 있습니다.</p>';
+    + '<div style="background:#FAF8F4;border:1px solid var(--line);padding:14px;margin:12px 0">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:6px">'
+    + '<b style="font-size:14px">선택 날짜: '+selDs+' <span style="color:var(--muted);font-weight:500">('+selState+' · '+won(selPrice)+')</span></b>'
+    + '<span style="font-size:11.5px;color:var(--muted)">★ 표시는 관리자 직접 수정 요금</span></div>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">'
+    + '<input type="number" id="admPriceInput" value="'+selPrice+'" step="10000" style="width:150px;border:1px solid var(--line);padding:8px 10px;font-size:13px" placeholder="1박 요금(원)">'
+    + '<button class="btn gold" style="padding:8px 14px;font-size:12.5px" onclick="adminApplyDate(\'price\')">요금 저장</button>'
+    + '<button class="btn" style="padding:8px 14px;font-size:12.5px;background:#2E7D57;border-color:#2E7D57" onclick="adminApplyDate(\'open\')">날짜 열기</button>'
+    + '<button class="btn" style="padding:8px 14px;font-size:12.5px;background:#C0453F;border-color:#C0453F" onclick="adminApplyDate(\'closed\')">날짜 닫기</button>'
+    + '<button class="ghost-mini" onclick="adminApplyDate(\'reset\')">자동 동기화 복구</button>'
+    + '</div>'
+    + '<details style="margin-top:8px;font-size:12px"><summary style="cursor:pointer;font-weight:600;color:#46525E">기간 일괄 열기·닫기·요금 조정</summary>'
+    + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center">'
+    + '<input type="date" id="admRangeStart" value="'+selDs+'" style="border:1px solid var(--line);padding:6px">'
+    + '<span>~</span>'
+    + '<input type="date" id="admRangeEnd" value="'+selDs+'" style="border:1px solid var(--line);padding:6px">'
+    + '<select id="admRangeMode" style="border:1px solid var(--line);padding:6px"><option value="closed">닫기(마감)</option><option value="open">열기(예약가능)</option><option value="price">요금만 변경</option><option value="reset">자동 동기화 복구</option></select>'
+    + '<input type="number" id="admRangePrice" step="10000" placeholder="요금(선택)" style="width:120px;border:1px solid var(--line);padding:6px">'
+    + '<button class="btn" style="padding:7px 12px;font-size:12px" onclick="adminApplyRange()">일괄 적용</button>'
+    + '</div></details>'
+    + '</div>';
 }
 function hostIcal(){
   return '<h4 style="font-size:14px;margin-bottom:6px">① 내보내기 — 더광안 예약 .ics</h4>'
@@ -1782,6 +1926,7 @@ function init(){
   paintCloud();
   /* 새로고침 뒤 남아 있을 수 있는 모달 히스토리 흔적을 현재 페이지 기록으로 정리 */
   if(tgDepth()>0){ try{ history.replaceState({tg:0}, ''); }catch(e){} }
+  if(location.hash==='#admin' || location.search.indexOf('admin')>=0){ setTimeout(openHost, 150); }
   document.addEventListener('keydown', e=>{
     if(e.key==='Escape'){ closeViewer(); document.querySelectorAll('.modal.show').forEach(m=>closeModal(m.id)); }
     if(document.getElementById('viewer').classList.contains('show')){

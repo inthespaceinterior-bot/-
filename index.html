@@ -28,7 +28,7 @@
     </nav>
     <button class="btn gold head-cta" onclick="barBooking()">예약하기</button>
     <button class="btn light" onclick="openMine()">내 예약</button>
-    <button class="btn light" onclick="openHost()">호스트</button>
+    <button class="btn light" onclick="openHost()">관리자</button>
     <div class="lang-sw" role="group" aria-label="Language">
       <button data-lang="ko" onclick="setLang('ko')">한국어</button>
       <button data-lang="en" onclick="setLang('en')">English</button>
@@ -45,6 +45,7 @@
     <a href="#about">소개</a>
     <a href="#reviews">후기</a>
     <a href="#location">위치</a>
+    <a href="#admin" onclick="openHost();return false;">관리자</a>
   </div>
 </nav>
 
@@ -373,7 +374,7 @@
 <div class="modal" id="hostModal">
   <div class="veil" onclick="closeModal('hostModal')"></div>
   <div class="sheet wide">
-    <div class="sheet-head"><h3>호스트 패널 · 채널 동기화</h3><button class="x" aria-label="닫기" onclick="closeModal('hostModal')">✕</button></div>
+    <div class="sheet-head"><h3>더광안 관리자 · 날짜·요금·채널 동기화</h3><button class="x" aria-label="닫기" onclick="closeModal('hostModal')">✕</button></div>
     <div class="sheet-scroll host-body">
       <div class="tabs">
         <button class="on" onclick="hostTab('cal',this)">통합 캘린더</button>
