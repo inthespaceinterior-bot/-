@@ -66,9 +66,71 @@ def state_of(s):
     return 'sold'
 
 
+AIRBNB_ICAL = 'https://www.airbnb.co.kr/calendar/ical/819331064728703944.ics?t=be0ef2e7ec6d46c8b947f8034e32bff9'
+
+
+def fetch_airbnb_blocked():
+    """에어비앤비 iCal에서 예약/차단된 날짜 dict {YYYY-MM-DD: summary} 를 반환한다."""
+    blocked = {}
+    req = urllib.request.Request(AIRBNB_ICAL, headers={'User-Agent': UA})
+    with urllib.request.urlopen(req, timeout=25) as r:
+        txt = r.read().decode('utf-8', errors='replace')
+    events = re.findall(r'BEGIN:VEVENT(.*?)END:VEVENT', txt, re.S)
+    for ev in events:
+        ms = re.search(r'DTSTART[^:]*:(\d{8})', ev)
+        me = re.search(r'DTEND[^:]*:(\d{8})', ev)
+        if not (ms and me):
+            continue
+        sm = re.search(r'SUMMARY:(.*)', ev)
+        summary = sm.group(1).strip() if sm else 'Airbnb'
+        d = datetime.datetime.strptime(ms.group(1), '%Y%m%d').date()
+        end = datetime.datetime.strptime(me.group(1), '%Y%m%d').date()
+        while d < end:
+            blocked[d.strftime('%Y-%m-%d')] = summary
+            d += datetime.timedelta(days=1)
+    return blocked
+
+
+def write_ics(sync, out_path):
+    """네이버·에어비앤비 마감 날짜를 담은 calendar.ics 생성 (에어비앤비 가져오기용)."""
+    days = sync.get('days') or {}
+    # 연속된 마감 날짜 구간을 하나의 VEVENT로 묶어 깔끔하게 생성
+    closed_dates = sorted(d for d, v in days.items() if v[1] != 'open')
+    ranges = []
+    for d_str in closed_dates:
+        d = datetime.datetime.strptime(d_str, '%Y-%m-%d').date()
+        if ranges and ranges[-1][1] == d:
+            ranges[-1][1] = d + datetime.timedelta(days=1)
+        else:
+            ranges.append([d, d + datetime.timedelta(days=1)])
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+    lines = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//THE GWANGAN//Booking Sync//KO',
+        'CALSCALE:GREGORIAN',
+    ]
+    for s, e in ranges:
+        ds = s.strftime('%Y%m%d')
+        de = e.strftime('%Y%m%d')
+        lines.extend([
+            'BEGIN:VEVENT',
+            f'UID:tg-closed-{ds}-{de}@thegwangan',
+            f'DTSTAMP:{stamp}',
+            f'DTSTART;VALUE=DATE:{ds}',
+            f'DTEND;VALUE=DATE:{de}',
+            'SUMMARY:THE GWANGAN Closed / Naver Booked',
+            'END:VEVENT',
+        ])
+    lines.append('END:VCALENDAR')
+    with open(out_path, 'w', encoding='utf-8', newline='\r\n') as f:
+        f.write('\r\n'.join(lines) + '\r\n')
+
+
 def scrape(days=180, verbose=False):
     today = datetime.datetime.now(KST).date()
     days_map = {}
+    naver_open = []
     cur = today
     end_all = today + datetime.timedelta(days=days)
     last_err = None
@@ -99,20 +161,37 @@ def scrape(days=180, verbose=False):
             prices = s.get('prices') or []
             if prices:
                 price = prices[0].get('price')
-            days_map[k] = [price, state_of(s)]
+            st = state_of(s)
+            if st == 'open':
+                naver_open.append(k)
+            days_map[k] = [price, st]
             if verbose:
                 print(k, days_map[k], 'sale', s.get('isSaleDay'), 'stock', s.get('stock'), 'booked', s.get('bookingCount'))
         cur = chunk_end + datetime.timedelta(days=1)
         time.sleep(2.0)
     if not days_map and last_err:
         raise RuntimeError(last_err)
+
+    airbnb_blocked = {}
+    airbnb_only_closed = []
+    try:
+        airbnb_blocked = fetch_airbnb_blocked()
+        for k, summary in airbnb_blocked.items():
+            if k in days_map and days_map[k][1] == 'open':
+                days_map[k][1] = 'sold'
+                airbnb_only_closed.append(k)
+    except Exception as e:
+        print('WARN airbnb ical failed:', e, file=sys.stderr)
+
     last_open = max([d for d, v in days_map.items() if v[1] == 'open'], default=None)
     out = {
         "source": PAGE,
-        "api": "m.booking.naver.com/graphql opName=schedule",
+        "airbnbIcal": AIRBNB_ICAL.split('?')[0],
+        "api": "m.booking.naver.com/graphql + airbnb iCal",
         "updatedAt": datetime.datetime.now(KST).isoformat(timespec='seconds'),
         "timezone": "Asia/Seoul",
         "openUntil": last_open,
+        "airbnbOnlyClosed": sorted(airbnb_only_closed),
         "days": dict(sorted(days_map.items())),
     }
     return out
@@ -172,9 +251,11 @@ if __name__ == '__main__':
     else:
         with open(a.out, 'w', encoding='utf-8') as f:
             json.dump(sync, f, ensure_ascii=False, indent=1)
+        ics_path = os.path.join(os.path.dirname(os.path.abspath(a.out)), 'calendar.ics')
+        write_ics(sync, ics_path)
         n = len(sync['days'])
         opens = sum(1 for v in sync['days'].values() if v[1] == 'open')
-        print(f'saved {a.out} · {n} days · open {opens} · openUntil {sync["openUntil"]} · updatedAt {sync["updatedAt"]}')
+        print(f'saved {a.out} & {ics_path} · {n} days · open {opens} · openUntil {sync["openUntil"]} · updatedAt {sync["updatedAt"]}')
         if a.patch_app:
             app = os.path.join(os.path.dirname(os.path.abspath(a.out)), 'app.js')
             if os.path.exists(app):

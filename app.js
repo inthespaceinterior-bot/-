@@ -326,8 +326,6 @@ const MAX_GUESTS = 12;
    state: open(예약가능) / closed(판매중지) / sold(마감) */
 const NAVER = {
   /* 네이버 예약(업체 842506 / 상품 4858363) 실시간 조회 값 — naver-sync.py 가 갱신 */
-  "2026-11-25":[500000,"closed"], "2026-11-26":[500000,"open"], "2026-11-27":[700000,"closed"],
-  "2026-11-28":[null,"sold"], "2026-11-29":[600000,"open"], "2026-11-30":[600000,"closed"],
   "2026-12-01":[null,"sold"], "2026-12-02":[null,"sold"], "2026-12-03":[null,"sold"],
   "2026-12-04":[null,"sold"], "2026-12-05":[1000000,"sold"], "2026-12-06":[700000,"open"],
   "2026-12-07":[null,"sold"], "2026-12-08":[null,"sold"], "2026-12-09":[null,"sold"],
@@ -361,7 +359,9 @@ const NAVER = {
   "2027-03-01":[null,"sold"], "2027-03-02":[null,"sold"], "2027-03-03":[null,"sold"],
   "2027-03-04":[null,"sold"], "2027-03-05":[null,"sold"], "2027-03-06":[null,"sold"],
   "2027-03-07":[null,"sold"], "2027-03-08":[null,"sold"], "2027-03-09":[null,"sold"],
-  "2027-03-10":[null,"sold"],
+  "2027-03-10":[null,"sold"], "2027-03-11":[null,"sold"], "2027-03-12":[null,"sold"],
+  "2027-03-13":[null,"sold"], "2027-03-14":[null,"sold"], "2027-03-15":[null,"sold"],
+  "2027-03-16":[null,"sold"],
 };
 let OPEN_UNTIL = '2027-01-31';   // 판매 오픈 마지막 날 (naver-sync.json의 openUntil로 갱신됨)
 const TODAY_LIVE = () => new Date();
