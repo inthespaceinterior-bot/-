@@ -2,12 +2,10 @@
  "source": "https://m.booking.naver.com/booking/3/bizes/842506/items/4858363",
  "airbnbIcal": "https://www.airbnb.co.kr/calendar/ical/819331064728703944.ics",
  "api": "m.booking.naver.com/graphql + airbnb iCal",
- "updatedAt": "2026-12-14T23:02:59+09:00",
+ "updatedAt": "2026-12-17T19:32:57+09:00",
  "timezone": "Asia/Seoul",
- "openUntil": "2027-06-06",
+ "openUntil": "2027-06-15",
  "airbnbOnlyClosed": [
-  "2026-12-14",
-  "2026-12-16",
   "2026-12-17",
   "2026-12-18",
   "2026-12-19",
@@ -54,18 +52,6 @@
   "2027-06-12"
  ],
  "days": {
-  "2026-12-14": [
-   600000,
-   "sold"
-  ],
-  "2026-12-15": [
-   600000,
-   "closed"
-  ],
-  "2026-12-16": [
-   null,
-   "sold"
-  ],
   "2026-12-17": [
    null,
    "sold"
@@ -168,7 +154,7 @@
   ],
   "2027-01-11": [
    500000,
-   "open"
+   "closed"
   ],
   "2027-01-12": [
    500000,
@@ -777,6 +763,18 @@
   "2027-06-12": [
    null,
    "sold"
+  ],
+  "2027-06-13": [
+   null,
+   "open"
+  ],
+  "2027-06-14": [
+   null,
+   "open"
+  ],
+  "2027-06-15": [
+   null,
+   "open"
   ]
  }
 }
